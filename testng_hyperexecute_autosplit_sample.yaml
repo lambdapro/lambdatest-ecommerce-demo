@@ -1,0 +1,69 @@
+---
+version: 0.1
+globalTimeout: 150
+testSuiteTimeout: 150
+testSuiteStep: 150
+
+runson: win
+
+autosplit: true
+retryOnFailure: true
+
+maxRetries: 1
+concurrency: 4
+
+tunnel: false  # tests target public URLs; local LT.exe was exiting with status 1
+
+env:
+  # PAT: ${{ .secrets.testKey }}
+  CACHE_DIR: m2_cache_dir
+  LT_USERNAME: ${LT_USERNAME}
+  LT_ACCESS_KEY: ${LT_ACCESS_KEY}
+
+cacheKey: '{{ checksum "pom.xml" }}'
+cacheDirectories:
+  - .m2
+
+shell: bash
+
+pre:
+  # Skip execution of the tests in the pre step
+  # .mvn/extensions.xml is injected locally by the CLI for discovery; its plugin
+  # (com.lambdatest:ext) is not resolvable from ./.m2 on the VM, so drop it.
+  - rm -rf .mvn
+  # "dependency" alone is not a valid goal; resolve deps into the cached ./.m2
+  - mvn -Dmaven.repo.local=./.m2 dependency:resolve
+
+post:
+  - ls target/surefire-reports/
+
+mergeArtifacts: true
+
+uploadArtefacts:
+  - name: ExecutionSnapshots
+    path:
+      - target/surefire-reports/**
+
+report: true
+partialReports:
+  location: target/surefire-reports/html
+  type: html
+  frameworkName: extent
+
+# Discover one scenario per test class listed in parallel.xml, and run only that
+# class. Passing -Dsuite=parallel.xml here made every scenario run the whole suite,
+# so one failing class failed all scenarios. -Dtest overrides the pom's suiteXmlFiles.
+testDiscovery:
+  type: raw
+  mode: static
+  # Discovery runs on the machine that launches the CLI, not on the VM. It is exec'd
+  # without a shell (no pipes) and needs sed on PATH: launch the CLI from Git Bash.
+  command: sed -n 's/.*class name="\([^"]*\)".*/\1/p' parallel.xml
+
+# -D args are quoted: on win VMs this runs under PowerShell, which otherwise splits
+# "-Dmaven.repo.local=./.m2" at the dot (Maven then sees ".repo.local=./.m2" as a phase).
+# -Dsuite is still needed because pom.xml has <suiteXmlFile>${suite}</suiteXmlFile> and
+# Surefire errors on a null entry; -Dtest takes precedence, so only $test runs.
+testRunnerCommand: mvn test "-Dmaven.repo.local=./.m2" "-Dsuite=parallel.xml" "-Dtest=$test" "-DfailIfNoTests=false"
+
+jobLabel: [selenium-testng, win, autosplit]

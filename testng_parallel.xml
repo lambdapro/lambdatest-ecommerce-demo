@@ -1,0 +1,49 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<suite name="LambdaTest Parallel Suite" parallel="tests" thread-count="5">
+    <parameter name="build" value="release-1.8.2"/>
+
+    <test name="Chrome Test - Windows 11">
+        <parameter name="browser" value="Chrome"/>
+        <parameter name="version" value="latest"/>
+        <parameter name="platform" value="Windows 11"/>
+        <classes>
+            <class name="com.lambdatest.EcommerceStorefrontTest"/>
+        </classes>
+    </test>
+
+    <test name="Firefox Test - Windows 10">
+        <parameter name="browser" value="Firefox"/>
+        <parameter name="version" value="latest"/>
+        <parameter name="platform" value="Windows 10"/>
+        <classes>
+            <class name="com.lambdatest.EcommerceStorefrontTest"/>
+        </classes>
+    </test>
+
+    <test name="Safari Test - macOS Sonoma">
+        <parameter name="browser" value="Safari"/>
+        <parameter name="version" value="latest"/>
+        <parameter name="platform" value="macOS Sonoma"/>
+        <classes>
+            <class name="com.lambdatest.TestNGTodo3"/>
+        </classes>
+    </test>
+
+    <test name="Edge Test - Windows 11">
+        <parameter name="browser" value="MicrosoftEdge"/>
+        <parameter name="version" value="latest"/>
+        <parameter name="platform" value="Windows 11"/>
+        <classes>
+            <class name="com.lambdatest.EcommerceStorefrontTest"/>
+        </classes>
+    </test>
+
+    <test name="Chrome Test - macOS Ventura">
+        <parameter name="browser" value="Chrome"/>
+        <parameter name="version" value="latest"/>
+        <parameter name="platform" value="macOS Ventura"/>
+        <classes>
+            <class name="com.lambdatest.TestNGTodo3"/>
+        </classes>
+    </test>
+</suite>

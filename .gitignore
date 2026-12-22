@@ -1,0 +1,40 @@
+# Build output
+target/
+test-output/
+bin/
+
+# Local Maven repo / dependencies
+.m2/
+node_modules/
+package-lock.json
+
+# IDE / OS
+.idea/
+.vscode/
+.settings/
+.project
+.classpath
+.DS_Store
+
+# LambdaTest / HyperExecute CLI binaries, logs and generated files (may contain credentials)
+*.exe
+*.exe.old
+hyperexecute
+LT
+.hyperexecute/
+.updatedhyperexecute.yaml
+mask-*.yaml
+hyperexecute-code-*.zip
+hyperexecute-cli.log
+*.log
+.mvn/
+
+# Test artifacts
+logs/
+artifacts/
+cypress/screenshots/
+cypress/videos/
+
+# Local secrets
+.env
+.claude/settings.local.json
