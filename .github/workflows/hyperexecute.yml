@@ -1,10 +1,18 @@
 name: HyperExecute run (triggered from ServiceNow)
+run-name: HyperExecute ${{ inputs.suite }}
 on:
   workflow_dispatch:
     inputs:
       run_sys_id:
         description: "ServiceNow HyperExecute Run sys_id"
         required: true
+      suite:
+        description: "TestNG suite file to run"
+        type: choice
+        default: parallel.xml
+        options:            # keep in step with the Test Suite choices in ServiceNow
+          - parallel.xml
+          - quick_check.xml
 
 permissions:
   contents: read
@@ -35,6 +43,16 @@ jobs:
           url="${CALLBACK_BASE}?run=${RUN_SYS_ID}&t=${CALLBACK_TOKEN}"
           (( ${#url} <= 255 )) || { echo "::error::callbackURL is ${#url} characters; the limit is 255"; exit 1; }
           printf '\ncallbackURL: "%s"\n' "$url" >> "$HE_CONFIG"
+
+      # The HyperExecute YAML names parallel.xml for test discovery and for Maven.
+      - name: Use the selected suite
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: |
+          [[ "$SUITE" =~ ^[A-Za-z0-9_-]+\.xml$ && -f "$SUITE" ]] || { echo "::error::Unknown suite: $SUITE"; exit 1; }
+          sed -i "s/\bparallel\.xml\b/$SUITE/g" "$HE_CONFIG"
+          echo "Tests in $SUITE:"
+          sed -n 's/.*class name="\([^"]*\)".*/\1/p' "$SUITE"
 
       - name: Check the YAML still parses
         run: ruby -ryaml -e 'abort("callbackURL missing") unless YAML.load_file(ENV["HE_CONFIG"])["callbackURL"]'

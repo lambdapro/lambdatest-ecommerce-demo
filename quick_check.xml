@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE suite SYSTEM "http://testng.org/testng-1.0.dtd">
+<suite thread-count="2" parallel="tests" name="Quick check">
+  <test thread-count="2" parallel="classes" name="One pass, one fail">
+    <classes>
+      <class name="com.lambdatest.EcommerceLoginAccessibilityTest"/>
+      <class name="com.lambdatest.EcommerceCartPricingTest"/>
+    </classes>
+  </test>
+</suite>

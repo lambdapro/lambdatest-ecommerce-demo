@@ -97,4 +97,6 @@ Other config:
 
 To add or remove a class from the HyperExecute job, edit `parallel.xml`. Delete the line rather than commenting it out, because discovery would still pick up a commented `<class name="...">`.
 
+Runs started from ServiceNow or the **HyperExecute run** GitHub workflow can choose the suite: `parallel.xml` (all 4 tests) or `quick_check.xml` (1 passing and 1 intentionally failing test). The workflow puts the chosen file into the HyperExecute YAML for that run. To offer another suite, add its file name to the `suite` options in `.github/workflows/hyperexecute.yml` and to the Test Suite choices in ServiceNow.
+
 Runs will be reflected in the Hyperexecute dashboard here https://hyperexecute.lambdatest.com/hyperexecute/jobs
