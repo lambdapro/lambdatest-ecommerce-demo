@@ -59,9 +59,9 @@ uploadArtefacts:
 # Job report e-mail, built from the TestNG report that Surefire writes
 report: true
 partialReports:
-  location: target/surefire-reports/emailable-report.html
-  type: json
-  frameworkName: testng-native
+  location: target/surefire-reports
+  type: html
+  frameworkName: testng
   email:
     to:
       - currentUser
