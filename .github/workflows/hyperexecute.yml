@@ -54,6 +54,23 @@ jobs:
           echo "Tests in $SUITE:"
           sed -n 's/.*class name="\([^"]*\)".*/\1/p' "$SUITE"
 
+      # Progress messages for the ServiceNow record. A failed message never fails the run.
+      - name: Tell ServiceNow the workflow has started
+        env:
+          RUN_SYS_ID: ${{ inputs.run_sys_id }}
+          CALLBACK_BASE: ${{ secrets.SNOW_CALLBACK_BASE }}
+          CALLBACK_TOKEN: ${{ secrets.SNOW_CALLBACK_TOKEN }}
+          SUITE: ${{ inputs.suite }}
+        run: |
+          cat > "$RUNNER_TEMP/notify.sh" <<'EOF'
+          # usage: notify.sh <event> [job_id] [tests]
+          url="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          curl -fsS -m 20 --retry 2 -o /dev/null -X POST -H 'Content-Type: application/json' \
+            -d "{\"event\":\"$1\",\"job_id\":\"${2:-}\",\"tests\":${3:-0},\"run_url\":\"$url\"}" \
+            "${CALLBACK_BASE}?run=${RUN_SYS_ID}&t=${CALLBACK_TOKEN}" || echo "::warning::ServiceNow did not accept the $1 message"
+          EOF
+          bash "$RUNNER_TEMP/notify.sh" github_started "" "$(grep -c '<class name=' "$SUITE")"
+
       - name: Check the YAML still parses
         run: ruby -ryaml -e 'abort("callbackURL missing") unless YAML.load_file(ENV["HE_CONFIG"])["callbackURL"]'
 
@@ -61,5 +78,26 @@ jobs:
         env:
           LT_USERNAME: ${{ secrets.LT_USERNAME }}
           LT_ACCESS_KEY: ${{ secrets.LT_ACCESS_KEY }}
-        run: ./hyperexecute --user "$LT_USERNAME" --key "$LT_ACCESS_KEY" --config "$HE_CONFIG"
+          RUN_SYS_ID: ${{ inputs.run_sys_id }}
+          CALLBACK_BASE: ${{ secrets.SNOW_CALLBACK_BASE }}
+          CALLBACK_TOKEN: ${{ secrets.SNOW_CALLBACK_TOKEN }}
+        run: |
+          set +e
+          log="$RUNNER_TEMP/he.log"; : > "$log"
+          job_id() { grep -oE 'jobId=[0-9a-f-]{36}' "$log" | head -1 | cut -d= -f2; }
+          # Send the job ID to ServiceNow as soon as the CLI prints it, so progress shows while tests run
+          ( until id=$(job_id); [ -n "$id" ]; do sleep 2; done; bash "$RUNNER_TEMP/notify.sh" job_started "$id" ) &
+          watcher=$!
+          ./hyperexecute --user "$LT_USERNAME" --key "$LT_ACCESS_KEY" --config "$HE_CONFIG" 2>&1 | tee "$log"
+          rc=${PIPESTATUS[0]}
+          if [ -n "$(job_id)" ]; then wait "$watcher"; else kill "$watcher"; bash "$RUNNER_TEMP/notify.sh" not_started; fi
+          exit "$rc"
         continue-on-error: true   # failed tests are reported to ServiceNow, not as a red pipeline
+
+      - name: Tell ServiceNow if the setup failed
+        if: failure()
+        env:
+          RUN_SYS_ID: ${{ inputs.run_sys_id }}
+          CALLBACK_BASE: ${{ secrets.SNOW_CALLBACK_BASE }}
+          CALLBACK_TOKEN: ${{ secrets.SNOW_CALLBACK_TOKEN }}
+        run: '[ ! -f "$RUNNER_TEMP/notify.sh" ] || bash "$RUNNER_TEMP/notify.sh" not_started'
