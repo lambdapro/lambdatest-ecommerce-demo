@@ -99,4 +99,13 @@ To add or remove a class from the HyperExecute job, edit `parallel.xml`. Delete 
 
 Runs started from ServiceNow or the **HyperExecute run** GitHub workflow can choose the suite: `parallel.xml` (all 4 tests) or `quick_check.xml` (1 passing and 1 intentionally failing test). The workflow puts the chosen file into the HyperExecute YAML for that run. To offer another suite, add its file name to the `suite` options in `.github/workflows/hyperexecute.yml` and to the Test Suite choices in ServiceNow.
 
+### Pull requests
+
+1. A pull request from a branch in this repository that changes `src/test` creates a HyperExecute Run record in ServiceNow (`pr-tests.yml`). Forks are ignored.
+2. ServiceNow starts `hyperexecute.yml`, which runs only the tests that the pull request adds or changes, or the full suite if it changes none.
+3. If tests fail, ServiceNow sends the RCA and recommendation to Claude (`claude-fix.yml`). Claude can only edit `src/test/java`. The workflow compiles the change, pushes it to the branch, comments on the pull request, and starts the tests again.
+4. After 3 fixes, or if Claude thinks the product is at fault, it stops for a person. Nothing is merged automatically.
+
+Secrets: `LT_USERNAME`, `LT_ACCESS_KEY`, `SNOW_CALLBACK_BASE`, `SNOW_CALLBACK_TOKEN`, and `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`).
+
 Runs will be reflected in the Hyperexecute dashboard here https://hyperexecute.lambdatest.com/hyperexecute/jobs

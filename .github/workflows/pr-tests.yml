@@ -1,0 +1,57 @@
+name: Pull request tests (through ServiceNow)
+
+# A new or updated pull request creates a HyperExecute Run record in ServiceNow, which starts the tests.
+# claude-fix.yml calls this too, after Claude pushes a fix.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "src/test/**"
+  workflow_call:
+    inputs:
+      pr_number: { type: string, required: true }
+      sha:       { type: string, required: true }
+      attempt:   { type: string, required: true }
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  send:
+    # Forks are left out: this repository is public and the run uses its secrets
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ inputs.pr_number || github.event.pull_request.number }}
+      SHA: ${{ inputs.sha || github.event.pull_request.head.sha }}
+      ATTEMPT: ${{ inputs.attempt || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find the tests this pull request adds or changes
+        run: |
+          gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json title,url,headRefName,baseRefName > "$RUNNER_TEMP/pr.json"
+          base=$(jq -r .baseRefName "$RUNNER_TEMP/pr.json")
+          : > "$RUNNER_TEMP/tests"
+          git diff --name-only --diff-filter=AMR "origin/$base...$SHA" -- 'src/test/java' | while IFS= read -r f; do
+            [[ "$f" =~ ^src/test/java/[A-Za-z0-9_/]+\.java$ ]] && grep -q '@Test' "$f" || continue
+            f="${f#src/test/java/}"; f="${f%.java}"; echo "${f//\//.}" >> "$RUNNER_TEMP/tests"
+          done
+          echo "Tests to run (empty = full suite):"; cat "$RUNNER_TEMP/tests"
+
+      - name: Create the run in ServiceNow
+        env:
+          CALLBACK_BASE: ${{ secrets.SNOW_CALLBACK_BASE }}
+          CALLBACK_TOKEN: ${{ secrets.SNOW_CALLBACK_TOKEN }}
+        run: |
+          jq -n --slurpfile pr "$RUNNER_TEMP/pr.json" --rawfile tests "$RUNNER_TEMP/tests" --arg sha "$SHA" --argjson n "$PR" --argjson attempt "$ATTEMPT" \
+            '{event: "pr_opened", pr: $n, title: $pr[0].title, url: $pr[0].url, branch: $pr[0].headRefName, sha: $sha, attempt: $attempt,
+              tests: ($tests | split("\n") | map(select(length > 0)) | join(","))}' > "$RUNNER_TEMP/body.json"
+          curl -fsS -m 60 -X POST -H 'Content-Type: application/json' --data @"$RUNNER_TEMP/body.json" "${CALLBACK_BASE}?t=${CALLBACK_TOKEN}" ||
+            { echo "::error::ServiceNow did not accept the pull request. Is the instance awake and the latest installer run?"; exit 1; }

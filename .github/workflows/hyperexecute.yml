@@ -1,5 +1,5 @@
 name: HyperExecute run (triggered from ServiceNow)
-run-name: HyperExecute ${{ inputs.suite }}
+run-name: HyperExecute ${{ inputs.tests || inputs.suite }}
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +13,12 @@ on:
         options:            # keep in step with the Test Suite choices in ServiceNow
           - parallel.xml
           - quick_check.xml
+      git_ref:
+        description: "Commit to test (pull requests). Empty = main"
+        default: ""
+      tests:
+        description: "Comma-separated test classes to run instead of a suite file (pull requests)"
+        default: ""
 
 permissions:
   contents: read
@@ -24,6 +30,28 @@ jobs:
       HE_CONFIG: testng_hyperexecute_autosplit_sample.yaml
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.git_ref || github.sha }}
+          persist-credentials: false
+
+      # For a pull request: a suite with just the tests that the pull request adds or changes
+      - name: Build the pull request suite
+        if: inputs.tests != ''
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: |
+          [[ "$TESTS" =~ ^[A-Za-z0-9_.]+(,[A-Za-z0-9_.]+)*$ ]] || { echo "::error::Invalid test list"; exit 1; }
+          {
+            echo '<?xml version="1.0" encoding="UTF-8"?>'
+            echo '<!DOCTYPE suite SYSTEM "http://testng.org/testng-1.0.dtd">'
+            echo '<suite thread-count="4" parallel="tests" name="Pull request">'
+            echo '  <test thread-count="4" parallel="classes" name="Changed tests">'
+            echo '    <classes>'
+            tr ',' '\n' <<< "$TESTS" | sed 's/.*/      <class name="&"\/>/'
+            echo '    </classes>'
+            echo '  </test>'
+            echo '</suite>'
+          } > pr_suite.xml
 
       - name: Download HyperExecute CLI
         run: |
@@ -47,7 +75,7 @@ jobs:
       # The HyperExecute YAML names parallel.xml for test discovery and for Maven.
       - name: Use the selected suite
         env:
-          SUITE: ${{ inputs.suite }}
+          SUITE: ${{ inputs.tests != '' && 'pr_suite.xml' || inputs.suite }}
         run: |
           [[ "$SUITE" =~ ^[A-Za-z0-9_-]+\.xml$ && -f "$SUITE" ]] || { echo "::error::Unknown suite: $SUITE"; exit 1; }
           sed -i "s/\bparallel\.xml\b/$SUITE/g" "$HE_CONFIG"
@@ -60,7 +88,7 @@ jobs:
           RUN_SYS_ID: ${{ inputs.run_sys_id }}
           CALLBACK_BASE: ${{ secrets.SNOW_CALLBACK_BASE }}
           CALLBACK_TOKEN: ${{ secrets.SNOW_CALLBACK_TOKEN }}
-          SUITE: ${{ inputs.suite }}
+          SUITE: ${{ inputs.tests != '' && 'pr_suite.xml' || inputs.suite }}
         run: |
           cat > "$RUNNER_TEMP/notify.sh" <<'EOF'
           # usage: notify.sh <event> [job_id] [tests]
