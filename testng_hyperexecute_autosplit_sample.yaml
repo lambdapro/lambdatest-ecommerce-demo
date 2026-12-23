@@ -37,18 +37,52 @@ pre:
 post:
   - ls target/surefire-reports/
 
+# Run the post steps even when a test fails
+alwaysRunPostSteps: true
+
+# Maven output from every VM, merged into one download per name.
+# currentUser = the e-mail of the TestMu AI account that runs the job. Add more addresses under "to".
 mergeArtifacts: true
 
 uploadArtefacts:
-  - name: ExecutionSnapshots
+  - name: MavenSurefireReports
     path:
       - target/surefire-reports/**
+    email:
+      to:
+        - currentUser
+  - name: MavenBuildOutput
+    path:
+      - target/test-classes/**
+      - target/maven-status/**
 
+# Job report e-mail, built from the TestNG report that Surefire writes
 report: true
 partialReports:
-  location: target/surefire-reports/html
-  type: html
-  frameworkName: extent
+  location: target/surefire-reports/emailable-report.html
+  type: json
+  frameworkName: testng-native
+  email:
+    to:
+      - currentUser
+
+# Exact error, file and line for each failure (used by the ServiceNow RCA field)
+errorCategorizedReport:
+  enabled: true
+errorCategorizedOnFailureOnly: true
+
+# Capabilities for every Selenium session. These override the values set in the test code.
+ltOptions:
+  network: true
+  network.full.har: true
+  console: true
+  video: true
+  visual: true               # step-by-step screenshots
+  performance: true
+  accessibility: true
+  accessibility.bestPractice: true
+  accessibility.needsReview: true
+  accessibility.autoscan: true
 
 # Discover one scenario per test class listed in parallel.xml, and run only that
 # class. Passing -Dsuite=parallel.xml here made every scenario run the whole suite,
